@@ -8,6 +8,8 @@ Ein Wochenkalender aus Bausteinen. Du legst Vorlagen wie „Gym 2 h“ oder „S
 - **Bausteine** mit Name, Dauer, Google-Farbe, Ort, Erinnerung und beliebig vielen Zeiten davor und danach
 - **Tages-, Wochen- und Monatsansicht**, am PC mit Ziehen und Ablegen, am Handy mit Antippen und Wischen. In der Monatsansicht stehen nur die Termine selbst, Fahrten blendet Modular dort aus. Ein Klick auf die Tageszahl öffnet den Tag.
 - **Schnell eintragen:** Klick oder Tipp auf eine freie Zeit (oder einen Tag im Monat), dann Baustein oder eigenen Termin wählen
+- **Am Handy ohne Bausteinleiste:** Der Kalender nutzt den ganzen Bildschirm. Eingetragen wird per Tipp auf eine freie Zeit oder per Eintippen, die Bausteine verwaltest du im Menü.
+- **Termine sperren:** Das Schloss oben sperrt das Verschieben und Längerziehen per Finger oder Maus, damit am Handy nichts aus Versehen verrutscht. Antippen öffnet Termine weiter, Eintragen geht auch. Die Sperre gilt nur für das Gerät, auf dem du sie einschaltest.
 - **Eigener Termin mit Fahrt:** Auch ohne Baustein lassen sich Hin- und Rückfahrt dazu eintragen. Modular merkt sich die Minuten am Termin.
 - **Fahrzeit schätzen:** Start und Ziel eingeben, Claude schätzt die Reisezeit mit Bus und Bahn, Auto, Rad oder zu Fuß und rundet auf 5 Minuten auf. Ohne Karte, also aus Erfahrung. Geht im Eintragen-Dialog, im Termin und im Baustein. Der Start wird für das nächste Mal gemerkt.
 - **Wiederholen:** Täglich, wöchentlich (mit Wochentagen, zum Beispiel Mo und Mi), alle 2 Wochen, monatlich oder jährlich, ohne Ende, bis zu einem Datum oder eine Anzahl Mal. Das wird eine echte Serie in Google Kalender, auch Hin- und Rückfahrt.
