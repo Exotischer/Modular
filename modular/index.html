@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Modular Kalender</title>
+<meta name="claude:search" content="Modularer Wochenkalender mit fertigen Bausteinen wie Gym oder Studium, die man in die Woche zieht, antippt oder als Satz eintippt. Fahrtzeiten werden automatisch eingetragen und zusammengelegt, Ziele bekommen Terminvorschläge, typische Wochen lassen sich als Vorlage einfügen und eine Statistik zeigt, wofür die Woche draufgeht. Termine lassen sich wiederholen, ganztags eintragen und mit Hin- und Rückfahrt versehen, Claude schätzt die Fahrzeit aus Start und Ziel. Tages-, Wochen- und Monatsansicht, synchronisiert mit Google Kalender. Sieht aus wie ein Wandplaner mit farbigen Magnetstreifen. Auch bekannt als Zeitblock-Planer, Time Blocking oder Wochenplaner.">
+<meta name="theme-color" content="#e7e4df" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#171513" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Modular">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app" id="app">
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="7" fill="currentColor"/><rect x="8" y="8" width="16" height="4" rx="1.5" fill="var(--bg)" opacity=".55"/><rect x="8" y="14" width="16" height="6" rx="1.5" fill="var(--accent)"/><rect x="8" y="22" width="16" height="2.5" rx="1.2" fill="var(--bg)" opacity=".55"/></svg>
+      <span>Modular</span>
+    </div>
+    <div class="nav">
+      <button class="btn ghost" id="today" type="button">Heute</button>
+      <button class="icon" id="prev" type="button" aria-label="Zurück"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button class="icon" id="next" type="button" aria-label="Weiter"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+      <h1 id="range"><span id="rangeText">Kalender</span> <small id="week"></small></h1>
+      <button class="icon phone-only" id="openType" type="button" aria-label="Eintippen"><svg viewBox="0 0 24 24"><path d="M4 7h11M4 12h8M4 17h6"/><path d="M14.5 19.5l1-3.5 5-5a1.8 1.8 0 0 1 2.5 2.5l-5 5z"/></svg></button>
+    </div>
+    <div class="tools">
+      <div class="seg" id="views" role="group" aria-label="Ansicht">
+        <button type="button" data-view="timeGridDay">Tag</button>
+        <button type="button" data-view="timeGridWeek">Woche</button>
+        <button type="button" data-view="dayGridMonth">Monat</button>
+      </div>
+      <button class="icon desk-only" id="openStats" type="button" aria-label="Statistik"><svg viewBox="0 0 24 24"><path d="M4 20h16"/><path d="M7 16v-5M12 16V6M17 16v-8"/></svg></button>
+      <button class="icon" id="refresh" type="button" aria-label="Aktualisieren"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>
+      <button class="icon desk-only" id="openSettings" type="button" aria-label="Einstellungen"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg></button>
+      <button class="icon phone-only" id="openMenu" type="button" aria-label="Mehr"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    </div>
+  </header>
+
+  <div class="notice" id="notice" role="status" hidden></div>
+
+  <aside class="tray" id="tray" aria-label="Bausteine">
+    <div class="tray-head">
+      <h2>Bausteine</h2>
+      <button class="btn small" id="newTpl" type="button">Neu</button>
+    </div>
+    <p class="hint">In den Kalender ziehen, antippen und eine Uhrzeit wählen oder direkt auf eine freie Zeit klicken.</p>
+    <label class="tsearch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input id="tplSearch" type="search" placeholder="Bausteine suchen" aria-label="Bausteine suchen" autocomplete="off" enterkeyhint="search"></label>
+    <div class="tpls" id="tpls"></div>
+    <button class="more" id="trayMore" type="button" aria-label="Bausteine verwalten"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+    <section class="side" id="sideGoals" aria-label="Ziele"></section>
+    <section class="side" id="sidePlans" aria-label="Wochenvorlagen"></section>
+    <div class="status" id="status"><span class="dot"></span><span id="statusText">Startet</span></div>
+  </aside>
+
+  <main class="cal-wrap" id="calWrap">
+    <form class="cmd" id="cmd" autocomplete="off">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h11M4 12h8M4 17h6"/><path d="M14.5 19.5l1-3.5 5-5a1.8 1.8 0 0 1 2.5 2.5l-5 5z"/></svg>
+      <input id="cmdInput" type="text" maxlength="1000" placeholder="Eintippen: Morgen Uni 10 bis 14, danach Gym" aria-label="Termine eintippen">
+      <button class="icon mic" id="cmdMic" type="button" aria-label="Diktieren" hidden><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button>
+      <button class="btn small" id="cmdGo" type="submit">Eintragen</button>
+    </form>
+    <div class="armed" id="armed" hidden>
+      <span class="sw" id="armedSw"></span>
+      <span id="armedText"></span>
+      <button class="btn small ghost" id="disarm" type="button">Abbrechen</button>
+    </div>
+    <div id="cal"></div>
+    <div class="gate" id="gate" hidden></div>
+  </main>
+</div>
+
+<div class="sheet-bg" id="sheetBg" hidden></div>
+<section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabindex="-1" hidden></section>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script src="config.js"></script>
+<script src="lib/fullcalendar-6.1.22.min.js"></script>
+<script src="lib/fullcalendar-de-6.1.22.min.js"></script>
+<script src="js/core.js"></script>
+<script src="js/backends.js"></script>
+<script src="js/app.js"></script>
+<script src="js/features.js"></script>
+</body>
+</html>
