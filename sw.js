@@ -1,5 +1,5 @@
 /* Offline-Hülle für die eigenständige Version. Kalenderdaten kommen immer frisch von Google. */
-const CACHE = 'modular-v8';
+const CACHE = 'modular-v9';
 const SHELL = [
   './', 'index.html', 'style.css', 'config.js', 'manifest.json',
   'js/core.js', 'js/backends.js', 'js/app.js', 'js/features.js',

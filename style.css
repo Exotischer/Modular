@@ -664,3 +664,16 @@ svg{display:block}
 /* In der Woche verschwinden beim Wischen die senkrechten Linien zwischen den Tagen, sie würden nicht mitwandern */
 .swipe #cal .fc-timeGridWeek-view .fc-day:not(.fc-day-mon){border-left-color:transparent}
 .swipe #cal .fc-timeGridWeek-view .fc-day:not(.fc-day-sun){border-right-color:transparent}
+
+/* Eigene Farbe für einzelne Termine */
+.colrow .swatches{margin-top:6px}
+.colrow .note{margin:6px 0 0}
+.swatches.with-cal{grid-template-columns:repeat(12,minmax(0,1fr))}
+/* Kalenderfarbe: rund mit Ring, damit sie sich von den festen Farben abhebt */
+.swatches .calsw{border-radius:50%;box-shadow:inset 0 0 0 3px var(--panel),inset 0 0 0 4px rgba(0,0,0,.12)}
+.swatches .calsw:has(input:checked){box-shadow:inset 0 0 0 3px var(--panel),0 0 0 2px var(--panel),0 0 0 4px var(--ink)}
+@media (max-width:759px){.swatches.with-cal{grid-template-columns:repeat(6,minmax(0,1fr))}}
+.qownsec .colrow{margin-top:10px}
+.fc-timegrid-event.x-ev.x-col{background:var(--c);color:var(--t);box-shadow:0 1px 0 rgba(0,0,0,.15)}
+.fc-daygrid-event.x-ev.x-col.fc-daygrid-block-event{background:var(--c);color:var(--t);box-shadow:none}
+.x-ev.x-col .mev .dot{background:var(--c);box-shadow:none}

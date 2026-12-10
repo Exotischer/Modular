@@ -261,7 +261,11 @@
       c = evHex(e); t = textOn(c);
       cls.push('m-ev', e.meta.role === 'main' ? 'm-main' : 'm-buf');
       if (e.meta.role === 'main' && e.meta.j) cls.push('j-' + e.meta.j);
-    } else cls.push('x-ev');
+    } else {
+      cls.push('x-ev');
+      /* Fremde Termine bleiben schlicht, außer sie haben eine eigene Farbe */
+      if (e.colorId && COLOR[e.colorId]) { c = hex(e.colorId); t = textOn(c); cls.push('x-col'); }
+    }
     if (e.clash) cls.push('clash');
     if (e.pending) cls.push('pending');
     if (e.series) cls.push('is-series');
@@ -948,6 +952,7 @@
     if (patch.allDay !== undefined) ev.allDay = !!patch.allDay;
     if (patch.summary != null) ev.title = patch.summary;
     if (patch.location != null) ev.location = patch.location;
+    if (patch.colorId !== undefined && (patch.colorId || canClearColor())) ev.colorId = patch.colorId ? String(patch.colorId) : '';
     if (patch.description != null) {
       ev.raw = { ...(ev.raw || {}), description: patch.description };
       ev.info = C.infoOf(patch.description);
@@ -986,8 +991,10 @@
     if (!total) { if (opts.emptyLabel) toast(opts.emptyLabel); return true; }
     if (!state.connected || !state.cal) { toast('Keine Verbindung zum Kalender.', { warn: true }); return false; }
     state.gen++;
+    /* Wurde im Hintergrund neu geladen, während ein Fenster offen war, gilt der aktuelle Stand des Termins */
+    plan.updates.forEach(u => { const cur = state.events.find(e => e.key === u.ev.key); if (cur) u.ev = cur; });
     const prev = new Map();
-    plan.updates.forEach(u => prev.set(u.ev.key, { start: u.ev.start, end: u.ev.end, allDay: !!u.ev.allDay, summary: u.ev.title, location: u.ev.location || '', description: (u.ev.raw && u.ev.raw.description) || '', reminder: reminderOf(u.ev) }));
+    plan.updates.forEach(u => prev.set(u.ev.key, { start: u.ev.start, end: u.ev.end, allDay: !!u.ev.allDay, summary: u.ev.title, location: u.ev.location || '', description: (u.ev.raw && u.ev.raw.description) || '', reminder: reminderOf(u.ev), colorId: u.ev.colorId || '' }));
     plan.updates.forEach(u => applyLocal(u.ev, u.patch));
     const del = new Set(plan.deletes.map(d => d.ev.key));
     state.events = state.events.filter(e => !del.has(e.key));
@@ -1155,16 +1162,16 @@
           const ns = new Date(+m.start + ds);
           if (ds || len !== ch.ev.end - ch.ev.start) Object.assign(patch, timePatch(m, ns, new Date(+ns + len)));
         }
-        ['summary', 'location', 'description', 'reminder'].forEach(f => { if (ch[f] !== undefined) patch[f] = ch[f]; });
+        ['summary', 'location', 'description', 'reminder', 'colorId'].forEach(f => { if (ch[f] !== undefined) patch[f] = ch[f]; });
         const masterUpd = Object.keys(patch).length ? { ev: stub(m.calId, m.id, ch.ev.title, { start: m.start, end: m.end, allDay: m.allDay, raw: m.raw }), patch } : null;
         /* Ein schon einzeln geändertes Vorkommen folgt der Serie nicht von selbst: es bekommt die Änderung direkt, und zwar vor dem Kopf der Serie */
-        const exc = +ch.ev.start !== +ch.ev.series.orig || (ch.ev.end - ch.ev.start) !== (m.end - m.start) || (m.raw.summary || '') !== ch.ev.title || (m.raw.location || '') !== (ch.ev.location || '');
+        const exc = +ch.ev.start !== +ch.ev.series.orig || (ch.ev.end - ch.ev.start) !== (m.end - m.start) || (m.raw.summary || '') !== ch.ev.title || (m.raw.location || '') !== (ch.ev.location || '') || (ch.colorId !== undefined && String(m.raw.colorId || '') !== (ch.ev.colorId || ''));
         if (exc) {
           const ip = {};
           if (ch.start) ip.start = ch.start;
           if (ch.end) ip.end = ch.end;
           if (ip.start || ip.end) Object.assign(ip, timePatch(ch.ev, ip.start || ch.ev.start, ip.end || ch.ev.end));
-          ['summary', 'location'].forEach(f => { if (ch[f] !== undefined) ip[f] = ch[f]; });
+          ['summary', 'location', 'colorId'].forEach(f => { if (ch[f] !== undefined) ip[f] = ch[f]; });
           if (ch.description !== undefined && (!ch.ev.meta || ch.ev.meta.role === 'main')) ip.description = ch.ev.meta ? withMeta(ch.description, { o: ch.ev.meta.o }) : ch.description;
           if (Object.keys(ip).length) plan.updates.unshift({ ev: ch.ev, patch: ip });
         }
@@ -1243,6 +1250,27 @@
     const n = Math.round((e.end - e.start) / 864e5);
     return n > 1 ? `${fmtDay(e.start)} bis ${fmtDay(addDays(e.end, -1))} · ganztags` : `${fmtDay(e.start)} · ganztags`;
   };
+  /* Farbe eines Termins: die elf Google-Farben. Ohne eigene Farbe zeigt Google die Farbe des Kalenders. */
+  /* Über den Claude-Connector lässt sich eine Farbe nicht zurücksetzen, mit Google direkt schon */
+  const canClearColor = () => !!state.cal && state.cal.kind !== 'claude';
+  function colorRow(id, cur, calId, opts = {}) {
+    const has = !!(cur && COLOR[cur]);
+    const calName = calColorName(calHex(calId));
+    const clear = opts.clear !== false && canClearColor();
+    const calSw = clear ? `<label class="calsw" style="--c:${calHex(calId)}" title="Kalenderfarbe (${esc(calName)})"><input type="radio" name="${id}" value=""${has ? '' : ' checked'} aria-label="Kalenderfarbe ${esc(calName)}"></label>` : '';
+    const note = has ? esc(COLOR[cur].name) : clear ? `Kalenderfarbe (${esc(calName)})` : `Noch keine eigene Farbe, in Google gilt die Kalenderfarbe (${esc(calName)}).`;
+    return `<div class="field colrow"><span class="lbl" id="${id}L">Farbe</span>
+      <div class="swatches${clear ? ' with-cal' : ''}" role="radiogroup" aria-labelledby="${id}L">${calSw}${COLORS.map(([cid, name, h]) => `<label style="--c:${h}" title="${name}"><input type="radio" name="${id}" value="${cid}"${cid === cur ? ' checked' : ''} aria-label="${name}"></label>`).join('')}</div>
+      <p class="note" id="${id}N">${note}</p></div>`;
+  }
+  const readColor = (s, id) => { const c = s.querySelector(`input[name="${id}"]:checked`); return c ? c.value : ''; };
+  function bindColor(s, id, onPick) {
+    $$(`input[name="${id}"]`, s).forEach(r => r.onchange = () => {
+      if (!r.checked) return;
+      const n = $('#' + id + 'N', s); if (n) n.textContent = r.value ? COLOR[r.value].name : r.closest('label').title;
+      if (onPick) onPick(r.value);
+    });
+  }
   /* Info-Feld: mehrzeiliger Text zum Termin, Links darin sind darunter klickbar */
   const hostOf = u => { try { return new URL(u).host.replace(/^www\./, ''); } catch { return u; } };
   const linksHtml = info => { const l = C.infoLinks(info); return `<p class="ilinks"${l.length ? '' : ' hidden'}>${l.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(hostOf(u))}</a>`).join('')}</p>`; };
@@ -1451,7 +1479,7 @@
     const w = {
       title: main.title, loc: main.location || '', allDay: main.allDay, date: dayKey(main.start), time: main.allDay ? '09:00' : fmtTime(main.start),
       dur: main.allDay ? (tpl && !tpl.allDay ? tpl.minutes : 60) : minsOf(main.start, main.end), endDate: main.allDay ? lastDay(main) : dayKey(main.start),
-      buf: {}, addB: 0, addA: 0, scope: 'this', confirmDel: false, ruleText: '', info: main.info || ''
+      buf: {}, addB: 0, addA: 0, scope: 'this', confirmDel: false, ruleText: '', info: main.info || '', colorId: main.colorId || ''
     };
     const rep = repeatUI('r');
     /* Geschätzte Fahrzeit: vorhandene Fahrten anpassen, sonst Hin- und Rückfahrt neu anlegen */
@@ -1518,6 +1546,7 @@
           <div class="field"><label for="fTitle">Titel</label><input id="fTitle" value="${esc(w.title)}" maxlength="120"></div>
           <div class="field"><label for="fLoc">Ort</label><input id="fLoc" value="${esc(w.loc)}" maxlength="200" placeholder="optional"></div>
         </div>
+        ${colorRow('fCol', w.colorId, main.calId)}
         ${infoField('fInfo', w.info)}
         <label class="switch"><input type="checkbox" id="fAll"${w.allDay ? ' checked' : ''}><span>Ganztags${w.allDay ? '' : ', Fahrten fallen dann weg'}</span></label>
         ${w.allDay ? `<div class="grid2">
@@ -1550,6 +1579,7 @@
       if (!series) rep.bind(s, () => { sync(); return startAt(); });
       trv.bind(s);
       bindInfo(s, 'fInfo');
+      bindColor(s, 'fCol', v => { w.colorId = v; });
       $('#fAll', s).onchange = () => { sync(); if (w.allDay && w.endDate < w.date) w.endDate = w.date; refreshOpenSheet(); };
       const fd = $('#fDate', s); if (fd) fd.onchange = () => { sync(); if (w.allDay && w.endDate < w.date) { w.endDate = w.date; const fe = $('#fEnd', s); if (fe) { fe.value = w.date; fe.min = w.date; } } rep.refresh(); };
       $$('[data-addbuf]', s).forEach(b => b.onclick = () => { sync(); if (b.dataset.addbuf === 'b') w.addB = 30; else w.addA = 30; refreshOpenSheet(); const i = $(`[data-newbuf="${b.dataset.addbuf}"]`); if (i) i.focus(); });
@@ -1602,6 +1632,7 @@
       const newRule = series ? null : rep.read();
       const days = w.allDay ? daysBetween(w.date, w.endDate) + 1 : undefined;
       const info = w.info.trim(), infoChanged = info !== (main.info || '');
+      const colorId = w.colorId !== (main.colorId || '') ? w.colorId : undefined;
       /* Beschreibung mit neuen Fahrtminuten und neuer Info, nur wenn sich etwas ändert */
       const descFor = (b, a) => {
         const cur = (main.raw && main.raw.description) || '';
@@ -1626,6 +1657,7 @@
             if (loc !== (main.location || '')) ch.location = loc;
             const d = descFor(ownTravel(tpl, 'b', before), ownTravel(tpl, 'a', after));
             if (d !== undefined) ch.description = d;
+            if (colorId !== undefined) ch.colorId = colorId;
           }
           return ch;
         });
@@ -1637,7 +1669,7 @@
       if (w.allDay !== main.allDay || newRule) {
         const plan = newPlan();
         members.forEach(m => plan.deletes.push({ ev: m }));
-        addGroup(plan, cal, { tpl, title: tpl && title === tpl.name ? undefined : title, start: ns, minutes: w.dur, allDay: w.allDay, days, location: loc, colorId: main.colorId, before, after, repeat: newRule, info });
+        addGroup(plan, cal, { tpl, title: tpl && title === tpl.name ? undefined : title, start: ns, minutes: w.dur, allDay: w.allDay, days, location: loc, colorId: w.colorId, before, after, repeat: newRule, info });
         closeSheet();
         commit(finalize(plan), newRule ? `${title} als Serie gespeichert` : w.allDay ? `${title} ist jetzt ganztags` : `${title} hat jetzt eine Uhrzeit`);
         return;
@@ -1668,6 +1700,7 @@
       }
       const d = main.allDay ? descFor(main.meta.b, main.meta.a) : descFor(ownTravel(tpl, 'b', before), ownTravel(tpl, 'a', after));
       if (d !== undefined) mainPatch.description = d;
+      if (colorId !== undefined) mainPatch.colorId = colorId;
       if (Object.keys(mainPatch).length) plan.updates.push({ ev: main, patch: mainPatch });
       closeSheet();
       commit(finalize(plan), `${title} gespeichert` + onlyThis(main), { emptyLabel: 'Nichts geändert' });
@@ -1704,6 +1737,7 @@
         <div class="qown2"><input id="qLoc" maxlength="200" placeholder="Ort (optional)" aria-label="Ort">
           <span class="qtravel" id="qTravel"${st.allDay ? ' hidden' : ''}><label>Hinfahrt <select id="qB">${bufOpts(0)}</select></label><label>Rückfahrt <select id="qA">${bufOpts(0)}</select></label></span></div>
         <textarea class="qinfo" id="qInfo" rows="1" maxlength="4000" placeholder="Info (optional), z. B. Raum oder Link" aria-label="Info"></textarea>
+        ${colorRow('qCol', '9', targetId(), { clear: false })}
         <div id="qEst"${st.allDay ? ' hidden' : ''}>${trv.html()}</div></section>
       <div class="foot"><span class="hintline">${state.templates.length ? 'Ein Baustein trägt sich mit einem Klick ein.' : ''}</span><span class="spacer"></span><button class="btn accent" type="button" id="qAdd">Eigenen Termin eintragen</button></div>`, s => {
       const day = () => fromKey($('#qDate', s).value || st.date);
@@ -1715,6 +1749,7 @@
       rep.bind(s, startAt);
       trv.bind(s);
       bindInfo(s, 'qInfo');
+      bindColor(s, 'qCol');
       const qInfo = () => $('#qInfo', s).value.trim();
       $('#qDate', s).onchange = () => { const e = $('#qEnd', s); if (e.value < $('#qDate', s).value) e.value = $('#qDate', s).value; e.min = $('#qDate', s).value; setSub(); rep.refresh(); };
       $('#qTime', s).onchange = () => rep.refresh();
@@ -1756,7 +1791,7 @@
         if (!title) { $('#qTitle', s).focus(); toast('Gib dem Termin einen Titel.', { warn: true }); return; }
         const ad = allDay(), b = Number($('#qB', s).value) || 0, a = Number($('#qA', s).value) || 0, r = rep.read();
         const spec = { tpl: null, title, start: startAt(), minutes: Number($('#qDur', s).value) || 60, allDay: ad, days: ad ? days() : undefined, location: $('#qLoc', s).value.trim(),
-          before: !ad && b ? [{ title: 'Hinfahrt', minutes: b, colorId: '8' }] : [], after: !ad && a ? [{ title: 'Rückfahrt', minutes: a, colorId: '8' }] : [], repeat: r, info: qInfo() };
+          before: !ad && b ? [{ title: 'Hinfahrt', minutes: b, colorId: '8' }] : [], after: !ad && a ? [{ title: 'Rückfahrt', minutes: a, colorId: '8' }] : [], repeat: r, info: qInfo(), colorId: readColor(s, 'qCol') || '9' };
         closeSheet();
         placeItems([spec], r ? `${title} als Serie eingetragen` : `${title} eingetragen`);
       };
@@ -1780,7 +1815,7 @@
     const cal = calById(e.calId);
     const w = {
       title: e.title, loc: e.location || '', allDay: e.allDay, date: dayKey(e.start), time: e.allDay ? '09:00' : fmtTime(e.start),
-      dur: e.allDay ? 60 : minsOf(e.start, e.end), endDate: e.allDay ? lastDay(e) : dayKey(e.start), b: 0, a: 0, scope: 'this', confirmDel: false, ruleText: '', info: e.info || ''
+      dur: e.allDay ? 60 : minsOf(e.start, e.end), endDate: e.allDay ? lastDay(e) : dayKey(e.start), b: 0, a: 0, scope: 'this', confirmDel: false, ruleText: '', info: e.info || '', colorId: e.colorId || ''
     };
     const trv = travelUI('ft', { to: () => (w.loc || '').trim() || e.title, onResult: m => { sync(); w.b = m; w.a = m; setOpt($('#fB'), m); setOpt($('#fA'), m); } });
     function sync() {
@@ -1806,6 +1841,7 @@
           <div class="field"><label for="fTitle">Titel</label><input id="fTitle" value="${esc(w.title)}" maxlength="200"></div>
           <div class="field"><label for="fLoc">Ort</label><input id="fLoc" value="${esc(w.loc)}" maxlength="200" placeholder="optional"></div>
         </div>
+        ${colorRow('fCol', w.colorId, e.calId)}
         ${infoField('fInfo', w.info)}
         <label class="switch"><input type="checkbox" id="fAll"${w.allDay ? ' checked' : ''}><span>Ganztags</span></label>
         ${w.allDay ? `<div class="grid2">
@@ -1835,6 +1871,7 @@
       }).catch(() => { });
       trv.bind(s);
       bindInfo(s, 'fInfo');
+      bindColor(s, 'fCol', v => { w.colorId = v; });
       $('#fAll', s).onchange = () => { sync(); if (w.endDate < w.date) w.endDate = w.date; refreshOpenSheet(); };
       const fd = $('#fDate', s); if (fd) fd.onchange = () => { sync(); const fe = $('#fEnd', s); if (fe && fe.value < fd.value) { fe.value = fd.value; fe.min = fd.value; } };
       const del = $('#del', s);
@@ -1860,6 +1897,7 @@
       const timeChanged = +ns !== +e.start || +ne !== +e.end || w.allDay !== e.allDay;
       const info = w.info.trim(), infoChanged = info !== (e.info || '');
       const raw0 = (e.raw && e.raw.description) || '';
+      const colorId = w.colorId !== (e.colorId || '') ? w.colorId : undefined;
       if (series && w.scope === 'all') {
         if (w.allDay !== e.allDay) { toast('Ganztags lässt sich nur für einzelne Termine umstellen.', { warn: true }); return; }
         if (w.date !== dayKey(e.start) || (w.allDay && w.endDate !== lastDay(e))) { toast('Für alle Termine der Serie gehen Uhrzeit, Dauer, Titel und Ort. Den Tag änderst du für einen einzelnen Termin.', { warn: true }); return; }
@@ -1868,6 +1906,7 @@
         if (title !== e.title) ch.summary = title;
         if (loc !== (e.location || '')) ch.location = loc;
         if (infoChanged) ch.description = C.withInfo(raw0, info);
+        if (colorId !== undefined) ch.colorId = colorId;
         closeSheet();
         if (!b && !a) { updateSeriesAll([ch], `Alle Termine von „${title}“ geändert`); return; }
         /* Fahrten für die ganze Serie: Termin bekommt den Marker, Hin- und Rückfahrt werden eigene Serien */
@@ -1899,6 +1938,7 @@
       if (timeChanged) Object.assign(patch, { start: ns, end: ne, allDay: w.allDay });
       if (timeChanged && w.allDay === e.allDay && !w.allDay) delete patch.allDay;
       if (infoChanged) patch.description = C.withInfo(raw0, info);
+      if (colorId !== undefined) patch.colorId = colorId;
       if (b || a) {
         /* Der Termin wird zu einem Modular-Termin mit Fahrten */
         const gid = rid(8);

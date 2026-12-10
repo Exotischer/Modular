@@ -132,7 +132,8 @@ window.ModularBackends = (() => {
         }
         if (patch.summary !== undefined) input.summary = patch.summary;
         if (patch.location !== undefined) input.location = patch.location;
-        if (patch.colorId !== undefined) input.colorId = String(patch.colorId);
+        /* Leere Farbe lässt sich über den Connector nicht sicher zurücksetzen, dann bleibt sie */
+        if (patch.colorId) input.colorId = String(patch.colorId);
         if (patch.description !== undefined) input.description = patch.description;
         if (patch.reminder !== undefined) reminderFields(input, patch.reminder);
         return pickEvent(await call('update_event', input));
@@ -263,7 +264,8 @@ window.ModularBackends = (() => {
         if (patch.end) body.end = patch.allDay ? day(patch.end) : at(patch.end);
         if (patch.summary !== undefined) body.summary = patch.summary;
         if (patch.location !== undefined) body.location = patch.location;
-        if (patch.colorId !== undefined) body.colorId = String(patch.colorId);
+        /* null setzt bei Google auf die Kalenderfarbe zurück */
+        if (patch.colorId !== undefined) body.colorId = patch.colorId ? String(patch.colorId) : null;
         if (patch.description !== undefined) body.description = patch.description;
         if (patch.reminder !== undefined) body.reminders = reminders(patch.reminder);
         return api('PATCH', `${API}/calendars/${enc(calId)}/events/${enc(id)}?sendUpdates=none`, body);
@@ -334,7 +336,7 @@ window.ModularBackends = (() => {
       } else if (patch.end) o.end = stamp(patch.end, !!o.allDay);
       if (patch.summary !== undefined) o.summary = patch.summary;
       if (patch.location !== undefined) o.location = patch.location;
-      if (patch.colorId !== undefined) o.colorId = patch.colorId;
+      if (patch.colorId !== undefined) o.colorId = patch.colorId || undefined;
       if (patch.description !== undefined) o.description = patch.description;
       if (patch.reminder !== undefined) o.reminders = localRem(patch.reminder);
     }
