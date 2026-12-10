@@ -284,6 +284,7 @@
     /* In der Monatsansicht nur die Termine selbst, Fahrten würden die Tage zustellen */
     const month = isMonth();
     const list = state.events.filter(e => !hiddenCal(e.calId) && !(month && e.meta && e.meta.role !== 'main')).map(toFc);
+    state.fcList = list;
     const ghosts = F ? F.ghostEvents().filter(g => !month || g.extendedProps.role === 'main') : [];
     state.fc.batchRendering(() => {
       if (state.src) state.src.remove();
@@ -2272,7 +2273,41 @@
     if (!quiet) toast(state.locked ? 'Termine gesperrt. Ziehen verschiebt nichts mehr, Antippen öffnet sie weiter.' : 'Termine entsperrt. Du kannst sie wieder ziehen.');
   }
 
+  /* Darstellung eines Termins, gilt für den Kalender und die Vorschau beim Wischen */
+  const evContent = arg => {
+    const p = arg.event.extendedProps;
+    const rep = (p.rep ? `<i class="repi" aria-label="Serie">${ICON.repeat}</i>` : '') + (p.info ? `<i class="repi" aria-label="mit Info">${ICON.note}</i>` : '');
+    if (p.sug) return { html: `<div class="ev"><b>${esc(arg.event.title)}</b><span>${p.role === 'main' ? 'Vorschlag · ' + fmtTime(arg.event.start) : fmtTime(arg.event.start)}</span></div>` };
+    const e = state.byKey.get(arg.event.id);
+    if (arg.event.allDay) return { html: `<div class="ev"><b>${esc(arg.event.title)}${rep}</b></div>` };
+    if (arg.view.type === 'dayGridMonth') return { html: `<div class="ev mev"><i class="dot" aria-hidden="true"></i><span class="tm">${fmtTime(arg.event.start)}</span><b>${esc(arg.event.title)}</b>${rep}</div>` };
+    const m = arg.event.end ? minsOf(arg.event.start, arg.event.end) : 0;
+    const loc = e && e.location && m >= 75 ? `<span>${esc(e.location)}</span>` : '';
+    const inf = p.info && m >= (loc ? 90 : 75) ? `<span class="evinfo">${esc(p.info)}</span>` : '';
+    return { html: `<div class="ev"><b>${esc(arg.event.title)}</b><span>${fmtTime(arg.event.start)}${m ? ' · ' + fmtDur(m) : ''}${rep}</span>${loc}${inf}</div>` };
+  };
+  const evMount = info => {
+    const p = info.event.extendedProps;
+    if (p.c) { info.el.style.setProperty('--c', p.c); info.el.style.setProperty('--t', p.t || '#fff'); }
+    if (p.gid) info.el.dataset.g = p.gid;
+    const e = state.byKey.get(info.event.id);
+    if (e) info.el.title = (e.allDay ? `${e.title}, ganztags` : `${e.title}, ${fmtTime(e.start)} bis ${fmtTime(e.end)}${e.series ? ', Serie' : ''}`) + (e.info ? '\n' + e.info.slice(0, 300) : '');
+  };
+
   /* ---------- Kalender ---------- */
+  /* Anzeige-Einstellungen, die der Kalender und die Vorschau beim Wischen teilen */
+  const fcDisplay = () => ({
+    locale: 'de', timeZone: 'local', firstDay: 1, headerToolbar: false, height: '100%',
+    views: {
+      dayGridMonth: { fixedWeekCount: false, dayMaxEvents: true, weekNumbers: true, weekText: 'KW', dayHeaderFormat: { weekday: 'short' }, displayEventEnd: false }
+    },
+    slotDuration: '00:30:00', snapDuration: '00:15:00', slotEventOverlap: true,
+    slotLabelFormat: { hour: '2-digit', minute: '2-digit', hour12: false },
+    eventTimeFormat: { hour: '2-digit', minute: '2-digit', hour12: false },
+    dayHeaderFormat: { weekday: 'short', day: 'numeric' },
+    allDayText: 'ganztags', nowIndicator: true, expandRows: false,
+    eventContent: evContent, eventDidMount: evMount
+  });
   function initCalendar() {
     const now = new Date();
     const savedView = ls.get('modular.view', null);
@@ -2282,41 +2317,15 @@
     /* Tag in der Monatsansicht angeklickt: Eintragen mit sinnvoller Uhrzeit */
     const dayAt = d => { const n = new Date(); return dayKey(d) === dayKey(n) ? round15(addMin(n, 60 - n.getMinutes() % 60)) : C.at(d, '09:00'); };
     const fc = new FC.Calendar($('#cal'), {
-      locale: 'de', timeZone: 'local', firstDay: 1, initialView: view, headerToolbar: false, height: '100%',
-      views: {
-        dayGridMonth: { fixedWeekCount: false, dayMaxEvents: true, weekNumbers: true, weekText: 'KW', dayHeaderFormat: { weekday: 'short' }, displayEventEnd: false }
-      },
-      slotDuration: '00:30:00', snapDuration: '00:15:00', slotEventOverlap: true,
+      ...fcDisplay(), initialView: view,
       scrollTime: `${pad(Math.max(6, Math.min(now.getHours() - 4, 12)))}:00:00`,
-      slotLabelFormat: { hour: '2-digit', minute: '2-digit', hour12: false },
-      eventTimeFormat: { hour: '2-digit', minute: '2-digit', hour12: false },
-      dayHeaderFormat: { weekday: 'short', day: 'numeric' },
-      allDayText: 'ganztags', nowIndicator: true, stickyHeaderDates: true, expandRows: false,
+      stickyHeaderDates: true,
       editable: true, droppable: true, eventResizableFromStart: false,
       longPressDelay: 350, eventLongPressDelay: 350, selectLongPressDelay: 350,
       navLinks: true, navLinkDayClick: d => fc.changeView('timeGridDay', d),
       moreLinkClick: 'popover', moreLinkContent: arg => `+${arg.num} weitere`,
       /* Ganztägige bleiben ganztags, Termine mit Uhrzeit bleiben bei einer Uhrzeit (in der Monatsansicht wandern sie tageweise) */
       eventAllow: (info, ev) => !ev || isMonth() || !!info.allDay === !!ev.allDay,
-      eventContent: arg => {
-        const p = arg.event.extendedProps;
-        const rep = (p.rep ? `<i class="repi" aria-label="Serie">${ICON.repeat}</i>` : '') + (p.info ? `<i class="repi" aria-label="mit Info">${ICON.note}</i>` : '');
-        if (p.sug) return { html: `<div class="ev"><b>${esc(arg.event.title)}</b><span>${p.role === 'main' ? 'Vorschlag · ' + fmtTime(arg.event.start) : fmtTime(arg.event.start)}</span></div>` };
-        const e = state.byKey.get(arg.event.id);
-        if (arg.event.allDay) return { html: `<div class="ev"><b>${esc(arg.event.title)}${rep}</b></div>` };
-        if (arg.view.type === 'dayGridMonth') return { html: `<div class="ev mev"><i class="dot" aria-hidden="true"></i><span class="tm">${fmtTime(arg.event.start)}</span><b>${esc(arg.event.title)}</b>${rep}</div>` };
-        const m = arg.event.end ? minsOf(arg.event.start, arg.event.end) : 0;
-        const loc = e && e.location && m >= 75 ? `<span>${esc(e.location)}</span>` : '';
-        const inf = p.info && m >= (loc ? 90 : 75) ? `<span class="evinfo">${esc(p.info)}</span>` : '';
-        return { html: `<div class="ev"><b>${esc(arg.event.title)}</b><span>${fmtTime(arg.event.start)}${m ? ' · ' + fmtDur(m) : ''}${rep}</span>${loc}${inf}</div>` };
-      },
-      eventDidMount: info => {
-        const p = info.event.extendedProps;
-        if (p.c) { info.el.style.setProperty('--c', p.c); info.el.style.setProperty('--t', p.t || '#fff'); }
-        if (p.gid) info.el.dataset.g = p.gid;
-        const e = state.byKey.get(info.event.id);
-        if (e) info.el.title = (e.allDay ? `${e.title}, ganztags` : `${e.title}, ${fmtTime(e.start)} bis ${fmtTime(e.end)}${e.series ? ', Serie' : ''}`) + (e.info ? '\n' + e.info.slice(0, 300) : '');
-      },
       eventMouseEnter: info => { hoverG = info.event.extendedProps.gid; hot(hoverG, true); },
       eventMouseLeave: () => { hot(hoverG, false); hoverG = ''; },
       eventClick: info => {
@@ -2473,15 +2482,53 @@
     phoneMQ.addEventListener('change', () => { updateTitle(); if (state.armed) arm(state.armed); });
   }
 
-  /* Wischen am Handy: der Kalender folgt dem Finger, danach gleitet der nächste Tag (oder die nächste Woche) herein.
-     Bewegt werden nur die Inhalte der Tage, Uhrzeiten und Raster bleiben stehen. */
+  /* Wischen am Handy: der Kalender folgt dem Finger. In Tag und Woche schiebt sich der Nachbartag schon
+     beim Ziehen herein, zwei halbe Tage stehen nebeneinander. Bewegt werden nur die Inhalte der Tage,
+     Uhrzeiten und Raster bleiben stehen. Die Vorschau ist eine zweite, stille FullCalendar-Ansicht. */
+  let peek = null;
+  function peekCal() {
+    if (peek) return peek;
+    const el = document.createElement('div');
+    el.className = 'peek'; el.setAttribute('aria-hidden', 'true');
+    $('#calWrap').appendChild(el);
+    peek = new FC.Calendar(el, { ...fcDisplay(), initialView: state.fc.view.type, editable: false, selectable: false, navLinks: false, stickyHeaderDates: false });
+    peek.render();
+    return peek;
+  }
+  /* Vorschau des Nachbarn in Richtung dir (1 = vor, -1 = zurück) genau über den Kalender legen */
+  function showPeek(dir, colsW) {
+    const p = peekCal(), v = state.fc.view, cal = $('#cal'), el = p.el;
+    Object.assign(el.style, { top: cal.offsetTop + 'px', left: cal.offsetLeft + 'px', width: cal.offsetWidth + 'px', height: cal.offsetHeight + 'px' });
+    const len = Math.max(1, Math.round((v.activeEnd - v.activeStart) / 864e5));
+    p.batchRendering(() => {
+      if (p.view.type !== v.type) p.changeView(v.type);
+      p.gotoDate(addDays(v.activeStart, dir * len));
+      p.removeAllEventSources();
+      p.addEventSource(state.fcList || []);
+    });
+    p.updateSize();
+    /* Ganztags-Zeile gleich hoch wie unten, dann liegen die Stunden genau übereinander */
+    const ms = cal.querySelector('.fc-scroller-liquid-absolute'), ps = el.querySelector('.fc-scroller-liquid-absolute');
+    if (ms && ps) ps.scrollTop = ms.scrollTop + (ps.getBoundingClientRect().top - ms.getBoundingClientRect().top);
+    el.style.setProperty('--px', (dir * colsW) + 'px');
+    el.classList.add('on');
+    return dir;
+  }
+  const hidePeek = () => { if (peek) peek.el.classList.remove('on'); };
+
   function bindSwipe() {
     const wrap = $('#calWrap'), cal = $('#cal');
     const reduce = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
-    let sx = 0, sy = 0, st = 0, dx = 0, mode = 'off', busy = false, W = 0, last = [];
-    const set = v => cal.style.setProperty('--sx', Math.round(v) + 'px');
-    const end = () => { cal.classList.remove('swipe', 'swipe-anim'); cal.style.removeProperty('--sx'); busy = false; };
-    const snapBack = () => { busy = true; cal.classList.add('swipe-anim'); set(0); setTimeout(end, 200); };
+    let sx = 0, sy = 0, st = 0, dx = 0, mode = 'off', busy = false, W = 0, colsW = 0, usePeek = false, peekDir = 0, last = [];
+    const set = v => wrap.style.setProperty('--sx', Math.round(v) + 'px');
+    const end = () => { wrap.classList.remove('swipe', 'swipe-anim'); wrap.style.removeProperty('--sx'); hidePeek(); busy = false; };
+    const snapBack = () => { busy = true; wrap.classList.add('swipe-anim'); set(0); setTimeout(end, 210); };
+    const syncScroll = () => {
+      if (!usePeek || !peekDir || !peek) return;
+      const ms = cal.querySelector('.fc-scroller-liquid-absolute'), ps = peek.el.querySelector('.fc-scroller-liquid-absolute');
+      if (ms && ps) ps.scrollTop = ms.scrollTop + (ps.getBoundingClientRect().top - ms.getBoundingClientRect().top);
+    };
+    cal.addEventListener('scroll', syncScroll, true);
     wrap.addEventListener('touchstart', e => {
       mode = 'off';
       if (busy || e.touches.length > 1 || state.dragging || !state.fc || !$('#sheet').hidden) return;
@@ -2500,11 +2547,21 @@
         /* FullCalendar würde nach langem Drücken einen Termin ziehen oder eine Zeit markieren.
            Ein Scroll-Ereignis sagt ihm, dass diese Berührung keine solche Geste ist. */
         try { window.dispatchEvent(new Event('scroll')); } catch { /* egal */ }
+        const cols = cal.querySelectorAll('.fc-timegrid-cols .fc-timegrid-col:not(.fc-timegrid-axis)');
+        usePeek = cols.length > 0;
+        if (usePeek) { const r0 = cols[0].getBoundingClientRect(), r1 = cols[cols.length - 1].getBoundingClientRect(); colsW = Math.round(r1.right - r0.left); }
+        else colsW = W;
         const ax = cal.querySelector('.fc-timegrid-cols .fc-timegrid-axis, .fc-col-header .fc-timegrid-axis');
-        cal.style.setProperty('--ax', (ax ? Math.round(ax.getBoundingClientRect().width) : 0) + 'px');
-        cal.classList.add('swipe');
+        wrap.style.setProperty('--ax', (ax ? Math.round(ax.getBoundingClientRect().width) : 0) + 'px');
+        peekDir = 0;
+        wrap.classList.add('swipe');
       }
-      dx = mx; set(dx);
+      dx = mx;
+      if (usePeek) {
+        const want = dx < 0 ? 1 : dx > 0 ? -1 : peekDir;
+        if (want && want !== peekDir) { try { peekDir = showPeek(want, colsW); } catch { usePeek = false; hidePeek(); } }
+      }
+      set(dx);
       const now = Date.now(); last.push([now, t.clientX]); while (last.length > 2 && now - last[0][0] > 120) last.shift();
     }, { passive: true });
     wrap.addEventListener('touchend', () => {
@@ -2518,11 +2575,18 @@
       const nav = () => dir > 0 ? state.fc.next() : state.fc.prev();
       if (reduce.matches) { end(); nav(); return; }
       busy = true;
-      cal.classList.add('swipe-anim'); set(-dir * W);
+      wrap.classList.add('swipe-anim');
+      if (usePeek && peekDir === dir) {
+        /* Beide Hälften gleiten an ihr Ziel, dann übernimmt der echte Kalender den neuen Tag an genau der Stelle */
+        set(-dir * colsW);
+        setTimeout(() => { wrap.classList.remove('swipe-anim'); nav(); end(); }, 210);
+        return;
+      }
+      set(-dir * W);
       setTimeout(() => {
-        cal.classList.remove('swipe-anim'); set(dir * W * 0.6);
+        wrap.classList.remove('swipe-anim'); set(dir * W * 0.6); hidePeek();
         nav();
-        requestAnimationFrame(() => requestAnimationFrame(() => { cal.classList.add('swipe-anim'); set(0); setTimeout(end, 230); }));
+        requestAnimationFrame(() => requestAnimationFrame(() => { wrap.classList.add('swipe-anim'); set(0); setTimeout(end, 230); }));
       }, 150);
     }, { passive: true });
     wrap.addEventListener('touchcancel', () => { if (mode === 'h') snapBack(); mode = 'off'; }, { passive: true });

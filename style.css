@@ -638,11 +638,29 @@ svg{display:block}
 
 /* Wischen am Handy: die Tage folgen dem Finger, Uhrzeiten und Raster bleiben stehen */
 #cal{touch-action:pan-y pinch-zoom}
-#cal.swipe .fc-col-header-cell .fc-scrollgrid-sync-inner,
-#cal.swipe .fc-daygrid-day-frame,
-#cal.swipe .fc-timegrid-col-frame{transform:translate3d(var(--sx,0px),0,0);will-change:transform}
-#cal.swipe.swipe-anim .fc-col-header-cell .fc-scrollgrid-sync-inner,
-#cal.swipe.swipe-anim .fc-daygrid-day-frame,
-#cal.swipe.swipe-anim .fc-timegrid-col-frame{transition:transform .2s cubic-bezier(.2,.75,.3,1)}
-#cal.swipe .fc-timegrid-cols{clip-path:inset(0 0 0 var(--ax,0px))}
-#cal.swipe .fc-col-header .fc-timegrid-axis,#cal.swipe .fc-daygrid-body .fc-timegrid-axis{position:relative;z-index:4;background:var(--panel)}
+.swipe #cal .fc-col-header-cell .fc-scrollgrid-sync-inner,
+.swipe #cal .fc-daygrid-day-frame,
+.swipe #cal .fc-timegrid-col:not(.fc-timegrid-axis)>.fc-timegrid-col-frame{transform:translate3d(var(--sx,0px),0,0);will-change:transform}
+.swipe .peek .fc-col-header-cell .fc-scrollgrid-sync-inner,
+.swipe .peek .fc-daygrid-day-frame,
+.swipe .peek .fc-timegrid-col:not(.fc-timegrid-axis)>.fc-timegrid-col-frame{transform:translate3d(calc(var(--sx,0px) + var(--px,0px)),0,0);will-change:transform}
+.swipe.swipe-anim #cal .fc-col-header-cell .fc-scrollgrid-sync-inner,
+.swipe.swipe-anim #cal .fc-daygrid-day-frame,
+.swipe.swipe-anim #cal .fc-timegrid-col:not(.fc-timegrid-axis)>.fc-timegrid-col-frame,
+.swipe.swipe-anim .peek .fc-col-header-cell .fc-scrollgrid-sync-inner,
+.swipe.swipe-anim .peek .fc-daygrid-day-frame,
+.swipe.swipe-anim .peek .fc-timegrid-col:not(.fc-timegrid-axis)>.fc-timegrid-col-frame{transition:transform .2s cubic-bezier(.2,.75,.3,1)}
+.swipe #cal .fc-timegrid-cols{clip-path:inset(0 0 0 var(--ax,0px))}
+.swipe #cal .fc-col-header .fc-timegrid-axis,.swipe #cal .fc-daygrid-body .fc-timegrid-axis{position:relative;z-index:4;background:var(--panel)}
+/* Vorschau des Nachbartags: nur die Inhalte der Tage, Raster und Uhrzeiten kommen vom Kalender darunter */
+.peek{position:absolute;z-index:3;pointer-events:none;visibility:hidden;overflow:hidden}
+.peek.on{visibility:visible}
+.peek .fc-theme-standard td,.peek .fc-theme-standard th,.peek .fc-scrollgrid,.peek td,.peek th{border-color:transparent!important;background:transparent!important}
+.peek .fc-timegrid-slot-label,.peek .fc-timegrid-axis,.peek .fc-timegrid-divider,.peek .fc-timegrid-now-indicator-arrow{visibility:hidden}
+.peek .fc-scroller{clip-path:inset(0 0 0 var(--ax,0px));overflow:hidden!important}
+/* Heute-Tönung liegt auf dem Inhalt des Tages, damit sie beim Wischen mitwandert */
+.fc .fc-timegrid-col.fc-day-today,.fc .fc-daygrid-day.fc-day-today{background-color:transparent}
+.fc .fc-timegrid-col.fc-day-today .fc-timegrid-col-frame,.fc .fc-daygrid-day.fc-day-today .fc-daygrid-day-frame{background-color:var(--fc-today-bg-color)}
+/* In der Woche verschwinden beim Wischen die senkrechten Linien zwischen den Tagen, sie würden nicht mitwandern */
+.swipe #cal .fc-timeGridWeek-view .fc-day:not(.fc-day-mon){border-left-color:transparent}
+.swipe #cal .fc-timeGridWeek-view .fc-day:not(.fc-day-sun){border-right-color:transparent}
