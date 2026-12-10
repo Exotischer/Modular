@@ -47,7 +47,9 @@
     route: '<svg viewBox="0 0 24 24"><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="6" r="2.2"/><path d="M8 18h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7"/></svg>',
     note: '<svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h5"/></svg>',
     lock: '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
-    unlock: '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.6-1.7"/></svg>'
+    unlock: '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.6-1.7"/></svg>',
+    blocks: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>',
+    chev: '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>'
   };
 
   /* Google-Kalender-Farben (colorId 1 bis 11) */
@@ -262,7 +264,7 @@
     } else cls.push('x-ev');
     if (e.clash) cls.push('clash');
     if (e.pending) cls.push('pending');
-    if (e.series) cls.push('rep');
+    if (e.series) cls.push('is-series');
     /* Modular-Termine und eigene Termine lassen sich ziehen, Einladungen anderer nicht */
     /* Gesperrt: nichts lässt sich ziehen oder in der Länge ändern, Antippen öffnet den Termin weiter */
     const editable = !state.locked && !e.pending && (!!e.meta || !!e.own);
@@ -1321,25 +1323,81 @@
   const SAMPLE_ERR = {
     not_granted: 'Claude darf hier nicht schätzen.', sampling_disabled: 'Claude ist für dieses Konto hier nicht verfügbar.',
     rate_limited: 'Claude ist gerade ausgelastet. Versuch es gleich nochmal.', invalid_json: 'Claudes Antwort war unklar. Versuch es nochmal.',
-    refused: 'Claude wollte das nicht schätzen.'
+    refused: 'Claude wollte das nicht schätzen.',
+    osm_offline: 'OpenStreetMap ist gerade nicht erreichbar. Versuch es später oder trag die Minuten selbst ein.',
+    osm_busy: 'OpenStreetMap ist gerade ausgelastet. Versuch es in einer Minute nochmal.',
+    osm_failed: 'Die Berechnung hat nicht geklappt. Versuch es nochmal oder trag die Minuten selbst ein.'
   };
+  /* Fahrzeit: in Claude schätzt Claude. Ohne Claude (eigene Web-App) rechnet Modular mit OpenStreetMap:
+     Ortssuche über Nominatim, Straßenroute über den OSRM-Server. Beide wollen höchstens eine Anfrage pro Sekunde,
+     deshalb merkt sich Modular gefundene Orte. */
+  const canRoute = () => state.mode !== 'claude' && typeof fetch === 'function';
+  const travelBy = () => state.sample ? 'claude' : canRoute() ? 'osm' : '';
+  const geoMem = (() => { const m = ls.get('modular.geo', {}); return m && typeof m === 'object' ? m : {}; })();
+  const geoMiss = new Set();
+  let lastGeo = 0;
+  async function geocode(q, near) {
+    const k = fold(q).replace(/\s+/g, ' ').trim();
+    if (geoMem[k]) return geoMem[k];
+    if (geoMiss.has(k)) return null;
+    const wait = lastGeo + 1100 - Date.now();
+    if (wait > 0) await new Promise(r => setTimeout(r, wait));
+    lastGeo = Date.now();
+    const p = new URLSearchParams({ q, format: 'jsonv2', limit: '1', 'accept-language': 'de' });
+    if (near) p.set('viewbox', [near.lon - 1.2, near.lat + 0.8, near.lon + 1.2, near.lat - 0.8].map(x => x.toFixed(3)).join(','));
+    let r;
+    try { r = await fetch('https://nominatim.openstreetmap.org/search?' + p, { headers: { Accept: 'application/json' } }); } catch { throw { code: 'osm_offline' }; }
+    if (r.status === 429) throw { code: 'osm_busy' };
+    if (!r.ok) throw { code: 'osm_failed' };
+    const j = await r.json().catch(() => null);
+    const f = Array.isArray(j) && j[0];
+    const hit = f && isFinite(f.lat) && isFinite(f.lon) ? { lat: Number(f.lat), lon: Number(f.lon), name: String(f.name || String(f.display_name || '').split(',')[0] || q).slice(0, 60) } : null;
+    if (!hit) { geoMiss.add(k); return null; }
+    geoMem[k] = hit;
+    const keys = Object.keys(geoMem);
+    if (keys.length > 60) delete geoMem[keys[0]];
+    ls.set('modular.geo', geoMem);
+    return hit;
+  }
+  async function routeOSM(from, to, mode) {
+    const a = await geocode(from);
+    if (!a) return { minutes: null, raw: null, summary: `„${from}“ habe ich nicht gefunden. Schreib den Ort genauer, zum Beispiel mit Stadt.`, known: false };
+    const b = await geocode(to, a);
+    if (!b) return { minutes: null, raw: null, summary: `„${to}“ habe ich nicht gefunden. Schreib das Ziel genauer, zum Beispiel mit Straße oder Stadt.`, known: false };
+    const straightKm = C.distKm(a, b);
+    let roadKm = null, carMin = null;
+    if (straightKm > 0.3 && straightKm < 1500) {
+      try {
+        const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${a.lon.toFixed(5)},${a.lat.toFixed(5)};${b.lon.toFixed(5)},${b.lat.toFixed(5)}?overview=false&alternatives=false&steps=false`);
+        const j = r.ok ? await r.json().catch(() => null) : null;
+        const rt = j && j.code === 'Ok' && j.routes && j.routes[0];
+        if (rt) { roadKm = rt.distance / 1000; carMin = rt.duration / 60; }
+      } catch { /* ohne Route rechnet Modular mit der Luftlinie */ }
+    }
+    return C.travelFromRoute({ straightKm, roadKm, carMin, from: a.name, to: b.name }, mode);
+  }
   async function estimateTravel(from, to, mode) {
-    if (!state.sample) throw { code: 'not_granted' };
-    const data = await state.sample.json(C.buildTravelPrompt(from, to, mode), { modelTier: 'default' });
-    return C.normalizeTravel(data);
+    if (state.sample) {
+      const data = await state.sample.json(C.buildTravelPrompt(from, to, mode), { modelTier: 'default' });
+      return C.normalizeTravel(data);
+    }
+    if (canRoute()) return routeOSM(from, to, mode);
+    throw { code: 'not_granted' };
   }
   function travelUI(p, opts) {
-    const available = () => !!state.sample;
+    const available = () => !!travelBy();
     const mem = { open: false, out: '', from: null, to: '' };
+    const osm = () => travelBy() === 'osm';
     const html = () => available() ? `<details class="est" id="${p}Est"${mem.open ? ' open' : ''}>
-        <summary>${ICON.route}<span>${esc(opts.label || 'Fahrzeit von Claude schätzen lassen')}</span></summary>
+        <summary>${ICON.route}<span>${esc(osm() ? (opts.label || 'Fahrzeit schätzen lassen').replace(/schätzen lassen$/, 'berechnen lassen') : (opts.label || 'Fahrzeit von Claude schätzen lassen'))}</span></summary>
         <div class="est-grid">
           <input id="${p}From" maxlength="120" placeholder="Start, z. B. Köngen" value="${esc(mem.from != null ? mem.from : state.settings.travelFrom || '')}" aria-label="Start">
           <input id="${p}To" maxlength="120" placeholder="Ziel, z. B. HdM Stuttgart" value="${esc(mem.to)}" aria-label="Ziel">
           <select id="${p}Mode" aria-label="Verkehrsmittel">${Object.entries(C.MODES).map(([k, l]) => `<option value="${k}"${k === (state.settings.travelMode || 'transit') ? ' selected' : ''}>${l}</option>`).join('')}</select>
-          <button class="btn small" type="button" id="${p}Go">Schätzen</button>
+          <button class="btn small" type="button" id="${p}Go">${osm() ? 'Berechnen' : 'Schätzen'}</button>
         </div>
-        <p class="note" id="${p}Out" aria-live="polite">${esc(mem.out || 'Ohne Karte: Claude schätzt aus Erfahrung und rundet auf 5 Minuten auf.')}</p>
+        <p class="note" id="${p}Out" aria-live="polite">${esc(mem.out || (osm() ? 'Aus der Strecke bei OpenStreetMap berechnet und auf 5 Minuten aufgerundet. Bus und Bahn sind nur grob geschätzt.' : 'Ohne Karte: Claude schätzt aus Erfahrung und rundet auf 5 Minuten auf.'))}</p>
+        ${osm() ? '<p class="note osmc">Kartendaten <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap-Mitwirkende</a></p>' : ''}
       </details>` : '';
     function bind(s) {
       const d = s.querySelector('#' + p + 'Est');
@@ -1354,11 +1412,12 @@
         mem.from = from; mem.to = to;
         if (!from || !to) { (from ? q('To') : q('From')).focus(); say('Gib Start und Ziel ein.'); return; }
         const btn = q('Go');
-        btn.disabled = true; btn.classList.add('busy'); btn.textContent = 'Schätzt …';
-        say(`Claude schätzt ${C.MODES[mode]} von ${from} nach ${to} …`);
+        const by = travelBy();
+        btn.disabled = true; btn.classList.add('busy'); btn.textContent = by === 'osm' ? 'Rechnet …' : 'Schätzt …';
+        say(by === 'osm' ? `Suche ${from} und ${to} bei OpenStreetMap …` : `Claude schätzt ${C.MODES[mode]} von ${from} nach ${to} …`);
         try {
           const r = await estimateTravel(from, to, mode);
-          if (!r.minutes) { say(r.summary ? `Keine Schätzung: ${r.summary}` : 'Claude kennt die Strecke nicht. Trag die Minuten selbst ein.'); return; }
+          if (!r.minutes) { say(r.summary ? `Keine Schätzung: ${r.summary}` : 'Die Strecke ist unbekannt. Trag die Minuten selbst ein.'); return; }
           const exact = r.raw && r.raw !== r.minutes ? ` (geschätzt ${r.raw} min, aufgerundet)` : '';
           say(`Etwa ${fmtDur(r.minutes)} ${C.MODES[mode]}${exact}. ${r.summary || ''}${r.known ? '' : ' Unsicher, bitte prüfen.'}`.trim());
           state.settings.travelFrom = from; state.settings.travelMode = mode; saveSettings();
@@ -1367,7 +1426,7 @@
           const code = (e && e.code) || '';
           if (code === 'not_granted' || code === 'sampling_disabled') state.sample = null;
           if (code !== 'cancelled') say(SAMPLE_ERR[code] || 'Schätzen hat nicht geklappt. Versuch es nochmal oder trag die Minuten selbst ein.');
-        } finally { const b2 = $('#' + p + 'Go'); if (b2) { b2.disabled = false; b2.classList.remove('busy'); b2.textContent = 'Schätzen'; } }
+        } finally { const b2 = $('#' + p + 'Go'); if (b2) { b2.disabled = false; b2.classList.remove('busy'); b2.textContent = osm() ? 'Berechnen' : 'Schätzen'; } }
       };
       q('Go').onclick = go;
       [q('From'), q('To')].forEach(i => i.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); go(); } });
@@ -1618,7 +1677,6 @@
   function openQuickAdd(at, opts = {}) {
     const st = { allDay: !!opts.allDay, date: dayKey(at), time: fmtTime(at), end: dayKey(at), q: '' };
     const rep = repeatUI('qr');
-    const many = state.templates.length > 6;
     const trv = travelUI('qt', {
       to: () => ($('#qLoc') && $('#qLoc').value.trim()) || ($('#qTitle') && $('#qTitle').value.trim()) || '',
       onResult: m => { setOpt($('#qB'), m); setOpt($('#qA'), m); }
@@ -1632,16 +1690,21 @@
         <label class="qchk"><input type="checkbox" id="qAll"${st.allDay ? ' checked' : ''}><span>Ganztags</span></label>
       </div>
       ${rep.html()}
-      ${state.templates.length ? `${many ? '<input class="qsearch" id="qSearch" type="search" placeholder="Baustein suchen" aria-label="Baustein suchen">' : ''}
-        <div class="qgrid">${state.templates.map(t => `<button type="button" class="qa${pre && pre.id === t.id ? ' pre' : ''}" data-qa="${esc(t.id)}"><b>${esc(t.name)}</b><small>${tplDurText(t)}${t.before.length + t.after.length ? ' + Fahrt' : ''}</small>
-          <span class="bar" aria-hidden="true">${barHtml(tplSegs(t))}</span></button>`).join('')}</div>` : ''}
+      ${state.templates.length ? `<div class="qpick${pre ? ' open' : ''}" id="qPick">
+        <button type="button" class="qpick-btn" id="qPickBtn" aria-expanded="${pre ? 'true' : 'false'}" aria-controls="qPickPanel">${ICON.blocks}<span>${pre ? esc(pre.name) : 'Bausteine'}</span><small>${state.templates.length}</small><i aria-hidden="true">${ICON.chev}</i></button>
+        <div class="qpick-panel" id="qPickPanel"${pre ? '' : ' hidden'}>
+          <input class="qsearch" id="qSearch" type="search" placeholder="Baustein suchen" aria-label="Baustein suchen" autocomplete="off">
+          <div class="qgrid">${state.templates.map(t => `<button type="button" class="qa${pre && pre.id === t.id ? ' pre' : ''}" data-qa="${esc(t.id)}"><b>${esc(t.name)}</b><small>${tplDurText(t)}${t.before.length + t.after.length ? ' + Fahrt' : ''}</small>
+            <span class="bar" aria-hidden="true">${barHtml(tplSegs(t))}</span></button>`).join('')}</div>
+          <p class="note qnone" id="qNone" hidden>Kein Baustein passt. Trag ihn unten als eigenen Termin ein.</p>
+        </div></div>` : ''}
       <section class="qownsec"><h4>Eigener Termin</h4>
         <div class="qown"><input id="qTitle" maxlength="120" placeholder="Titel, z. B. Zahnarzt" aria-label="Titel"><select id="qDur" aria-label="Dauer"${st.allDay ? ' hidden' : ''}>${optList(MAIN_DUR, 60, fmtDur)}</select></div>
         <div class="qown2"><input id="qLoc" maxlength="200" placeholder="Ort (optional)" aria-label="Ort">
           <span class="qtravel" id="qTravel"${st.allDay ? ' hidden' : ''}><label>Hinfahrt <select id="qB">${bufOpts(0)}</select></label><label>Rückfahrt <select id="qA">${bufOpts(0)}</select></label></span></div>
         <textarea class="qinfo" id="qInfo" rows="1" maxlength="4000" placeholder="Info (optional), z. B. Raum oder Link" aria-label="Info"></textarea>
         <div id="qEst"${st.allDay ? ' hidden' : ''}>${trv.html()}</div></section>
-      <div class="foot"><span class="hintline">Ein Baustein oben trägt sich direkt ein.</span><span class="spacer"></span><button class="btn accent" type="button" id="qAdd">Eigenen Termin eintragen</button></div>`, s => {
+      <div class="foot"><span class="hintline">${state.templates.length ? 'Ein Baustein trägt sich mit einem Klick ein.' : ''}</span><span class="spacer"></span><button class="btn accent" type="button" id="qAdd">Eigenen Termin eintragen</button></div>`, s => {
       const day = () => fromKey($('#qDate', s).value || st.date);
       const allDay = () => $('#qAll', s).checked;
       const startAt = () => allDay() ? day() : C.at(day(), $('#qTime', s).value || st.time);
@@ -1659,8 +1722,27 @@
         $('#qTime', s).hidden = on; $('#qEndWrap', s).hidden = !on; $('#qDur', s).hidden = on; $('#qTravel', s).hidden = on; $('#qEst', s).hidden = on;
         rep.refresh();
       };
-      const qs = $('#qSearch', s);
-      if (qs) qs.oninput = () => { const q = fold(qs.value.trim()); $$('[data-qa]', s).forEach(b => { const t = tplById(b.dataset.qa); b.hidden = !!t && !tplMatches(t, q); }); };
+      /* Bausteine stecken in einem Aufklappmenü mit Suche */
+      const qs = $('#qSearch', s), pb = $('#qPickBtn', s), panel = $('#qPickPanel', s);
+      const visible = () => $$('[data-qa]', s).filter(b => !b.hidden);
+      const setOpen = on => {
+        if (!pb) return;
+        panel.hidden = !on; pb.setAttribute('aria-expanded', String(on)); $('#qPick', s).classList.toggle('open', on);
+        if (on && !isPhone()) qs.focus();
+      };
+      if (pb) pb.onclick = () => setOpen(panel.hidden);
+      if (qs) {
+        qs.oninput = () => {
+          const q = fold(qs.value.trim());
+          $$('[data-qa]', s).forEach(b => { const t = tplById(b.dataset.qa); b.hidden = !!t && !tplMatches(t, q); });
+          $('#qNone', s).hidden = visible().length > 0;
+        };
+        qs.onkeydown = ev => {
+          if (ev.key === 'Escape') { ev.stopPropagation(); if (qs.value) { qs.value = ''; qs.oninput(); } else { setOpen(false); pb.focus(); } }
+          else if (ev.key === 'Enter') { ev.preventDefault(); const v = visible(); if (v.length && (qs.value.trim() || v.length === 1)) v[0].click(); }
+          else if (ev.key === 'ArrowDown') { const v = visible(); if (v.length) { ev.preventDefault(); v[0].focus(); } }
+        };
+      }
       $$('[data-qa]', s).forEach(b => b.onclick = () => {
         const t = tplById(b.dataset.qa); if (!t) return;
         const st0 = startAt(), ad = allDay() || t.allDay, r = rep.read(), n = allDay() ? days() : t.days;

@@ -944,6 +944,40 @@ Antworte nur mit JSON in genau dieser Form:
 summary ist ein kurzer deutscher Satz mit dem Weg. Kennst du einen der Orte nicht sicher, setze known auf false und gib trotzdem deine beste Schätzung oder null.`;
   }
   /* Aufrunden auf 5 Minuten */
+  /* Fahrzeit ohne Claude: aus Luftlinie und Straßenroute (OpenStreetMap) mit Faustregeln je Verkehrsmittel.
+     d = { straightKm, roadKm, carMin, from, to } */
+  const distKm = (a, b) => {
+    const r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2;
+    return 12742 * Math.asin(Math.min(1, Math.sqrt(h)));
+  };
+  const kmText = km => km < 10 ? String(Math.round(km * 10) / 10).replace('.', ',') : String(Math.round(km));
+  function travelFromRoute(d, mode) {
+    const s = Number(d.straightKm) || 0;
+    const road = Number(d.roadKm) > 0 ? Number(d.roadKm) : s * 1.3;
+    const car = Number(d.carMin) > 0 ? Number(d.carMin) : null;
+    const walkKm = Math.min(road, s * 1.35);
+    const where = d.from && d.to ? `Von ${d.from} nach ${d.to}: ` : '';
+    if (s < 0.05) return { minutes: null, raw: null, summary: 'Start und Ziel liegen am selben Ort.', known: false };
+    let raw, how, known = true;
+    if (mode === 'car') {
+      raw = car != null ? car * 1.15 + 5 : road / 45 * 60 + 8;
+      how = car != null ? `${kmText(road)} km Straße, ohne Verkehr ${Math.round(car)} min, dazu etwas Verkehr und Parken` : `etwa ${kmText(road)} km Straße`;
+    } else if (mode === 'bike') {
+      raw = road / 15 * 60 + 3; how = `${kmText(road)} km mit etwa 15 km/h`;
+    } else if (mode === 'walk') {
+      raw = walkKm / 4.8 * 60; how = `${kmText(walkKm)} km zu Fuß`;
+    } else if (s < 1.2) {
+      raw = walkKm / 4.8 * 60; how = `nur ${kmText(walkKm)} km, zu Fuß gerechnet`;
+    } else {
+      /* Bus und Bahn: Wege zur Haltestelle und Warten, in der Stadt etwa 28 km/h, auf langen Strecken schneller */
+      raw = 12 + Math.min(road, 30) / 28 * 60 + Math.max(0, road - 30) / 70 * 60;
+      how = `${kmText(road)} km, grob aus der Entfernung geschätzt`; known = false;
+    }
+    if (!(raw > 0) || raw > 24 * 60) return { minutes: null, raw: null, summary: 'Die Strecke ist zu weit für eine Schätzung.', known: false };
+    return { minutes: Math.max(5, Math.min(600, Math.ceil(raw / 5) * 5)), raw: Math.round(raw), summary: `${where}${how}.`, known };
+  }
+
   function normalizeTravel(data) {
     const raw = Number(data && data.minutes);
     if (!(raw > 0 && raw < 24 * 60)) return { minutes: null, raw: null, summary: String((data && data.summary) || '').slice(0, 200), known: false };
@@ -957,7 +991,7 @@ summary ist ein kurzer deutscher Satz mit dem Weg. Kennst du einen der Orte nich
     layout, placeKey, groupEvents, planTravel, overlaps, busyIntervals, isFree,
     RR_DAYS, normRule, alignStart, buildRRule, parseRRule, describeRule, expandRule, nextOccurrence, utcStamp,
     computeStats, goalProgress, suggestSlots, parseText, resolveItems, buildPrompt, normalizeAI, matchTemplate,
-    MODES, buildTravelPrompt, normalizeTravel
+    MODES, buildTravelPrompt, normalizeTravel, travelFromRoute, distKm
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = MC;
   else root.ModularCore = MC;

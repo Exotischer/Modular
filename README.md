@@ -7,11 +7,11 @@ Ein Wochenkalender aus Bausteinen. Du legst Vorlagen wie „Gym 2 h“ oder „S
 **Planen**
 - **Bausteine** mit Name, Dauer, Google-Farbe, Ort, Erinnerung und beliebig vielen Zeiten davor und danach
 - **Tages-, Wochen- und Monatsansicht**, am PC mit Ziehen und Ablegen, am Handy mit Antippen und Wischen. In der Monatsansicht stehen nur die Termine selbst, Fahrten blendet Modular dort aus. Ein Klick auf die Tageszahl öffnet den Tag.
-- **Schnell eintragen:** Klick oder Tipp auf eine freie Zeit (oder einen Tag im Monat), dann Baustein oder eigenen Termin wählen
+- **Schnell eintragen:** Klick oder Tipp auf eine freie Zeit (oder einen Tag im Monat). Die Bausteine stecken dort im aufklappbaren Menü „Bausteine“ mit Suche: tippen, Enter, fertig. Darunter trägst du einen eigenen Termin ein.
 - **Am Handy ohne Bausteinleiste:** Der Kalender nutzt den ganzen Bildschirm. Eingetragen wird per Tipp auf eine freie Zeit oder per Eintippen, die Bausteine verwaltest du im Menü.
 - **Termine sperren:** Das Schloss oben sperrt das Verschieben und Längerziehen per Finger oder Maus, damit am Handy nichts aus Versehen verrutscht. Antippen öffnet Termine weiter, Eintragen geht auch. Die Sperre gilt nur für das Gerät, auf dem du sie einschaltest.
 - **Eigener Termin mit Fahrt:** Auch ohne Baustein lassen sich Hin- und Rückfahrt dazu eintragen. Modular merkt sich die Minuten am Termin.
-- **Fahrzeit schätzen:** Start und Ziel eingeben, Claude schätzt die Reisezeit mit Bus und Bahn, Auto, Rad oder zu Fuß und rundet auf 5 Minuten auf. Ohne Karte, also aus Erfahrung. Geht im Eintragen-Dialog, im Termin und im Baustein. Der Start wird für das nächste Mal gemerkt.
+- **Fahrzeit schätzen:** Start und Ziel eingeben, dann bekommst du die Reisezeit mit Bus und Bahn, Auto, Rad oder zu Fuß, aufgerundet auf 5 Minuten. In Claude schätzt Claude aus Erfahrung. In der eigenen Web-App sucht Modular die Orte bei OpenStreetMap und rechnet mit der Straßenroute: Auto, Rad und zu Fuß sind recht genau, Bus und Bahn nur grob aus der Entfernung. Geht im Eintragen-Dialog, im Termin und im Baustein. Der Start wird für das nächste Mal gemerkt.
 - **Wiederholen:** Täglich, wöchentlich (mit Wochentagen, zum Beispiel Mo und Mi), alle 2 Wochen, monatlich oder jährlich, ohne Ende, bis zu einem Datum oder eine Anzahl Mal. Das wird eine echte Serie in Google Kalender, auch Hin- und Rückfahrt.
 - **Ganztags:** Einzelne Termine und Bausteine lassen sich ganztags und über mehrere Tage eintragen, zum Beispiel Urlaub. Ein Baustein kann ganztägig sein, dann trägt er sich ohne Uhrzeit ein.
 - **Kopieren:** Einen eingetragenen Baustein mit einem Klick auf einen anderen Tag übernehmen
@@ -115,7 +115,7 @@ Seite in Chrome öffnen, oben rechts im Menü **App installieren** oder **Zum St
 - Beim ersten Login zeigt Google „Diese App wurde nicht von Google überprüft“. Das ist bei privaten Apps im Testmodus normal: **Erweitert > Weiter zu Modular**.
 - Die Google-Anmeldung hält eine Stunde. Danach einmal auf „Mit Google anmelden“ tippen.
 - Bausteine, Ziele und Wochenvorlagen liegen in einem versteckten App-Ordner in deinem Google Drive und sind damit auf allen Geräten gleich.
-- Die Texteingabe nutzt in dieser Version den eingebauten Satz-Verstand ohne Claude. Fahrzeit schätzen gibt es hier nicht, weil dafür Claude nötig ist.
+- Die Texteingabe nutzt in dieser Version den eingebauten Satz-Verstand ohne Claude. Die Fahrzeit rechnet Modular hier mit OpenStreetMap (Nominatim für die Orte, OSRM für die Route). Gefundene Orte merkt sich der Browser, damit die freien Dienste nicht unnötig oft gefragt werden.
 - In dieser Version kann Modular den Kalender „Modular“ selbst anlegen (Einstellungen).
 
 ## Lokal ausprobieren

@@ -615,3 +615,23 @@ svg{display:block}
   .cal-wrap{margin-bottom:calc(8px + env(safe-area-inset-bottom))}
   .toasts{bottom:calc(20px + env(safe-area-inset-bottom))}
 }
+
+/* Bausteine im Eintragen-Dialog: aufklappbar mit Suche */
+.qpick{margin:2px 0 16px}
+.qpick-btn{width:100%;display:flex;align-items:center;gap:10px;min-height:46px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--soft);cursor:pointer;font-size:16px;font-weight:600;text-align:left;color:inherit}
+.qpick-btn:hover{border-color:var(--ink)}
+.qpick-btn>svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linejoin:round}
+.qpick-btn span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qpick-btn small{color:var(--muted);font-weight:600;font-size:13px;min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:var(--panel);display:inline-grid;place-items:center}
+.qpick-btn i{display:grid;place-items:center;transition:transform .15s}
+.qpick-btn i svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.qpick.open .qpick-btn{border-color:var(--ink);border-bottom-left-radius:0;border-bottom-right-radius:0}
+.qpick.open .qpick-btn i{transform:rotate(180deg)}
+.qpick-panel{border:1px solid var(--ink);border-top:0;border-radius:0 0 10px 10px;padding:10px;background:var(--panel)}
+.qpick-panel .qsearch{background:var(--soft)}
+.qpick-panel .qgrid{margin-bottom:0;max-height:300px;overflow:auto;padding:2px}
+.qpick-panel .qnone{margin:4px 2px 2px}
+@media (prefers-reduced-motion:reduce){.qpick-btn i{transition:none}}
+
+.est .osmc{font-size:12px;margin-top:-6px}
+.est .osmc a{color:inherit}
