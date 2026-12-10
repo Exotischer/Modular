@@ -2465,21 +2465,67 @@
       else if (ev.key === 't' || ev.key === 'h') state.fc.today();
       else if (ev.key === '/' && !isPhone()) { ev.preventDefault(); $('#tplSearch').focus(); }
     });
-    /* Wischen am Handy */
-    let sx = 0, sy = 0, st = 0, multi = false;
-    const wrap = $('#calWrap');
-    wrap.addEventListener('touchstart', e => { multi = e.touches.length > 1; const t = e.touches[0]; sx = t.clientX; sy = t.clientY; st = Date.now(); }, { passive: true });
-    wrap.addEventListener('touchend', e => {
-      if (multi || state.dragging || !e.changedTouches[0]) return;
-      if (e.target.closest && e.target.closest('.cmd')) return;
-      const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
-      if (Date.now() - st < 600 && Math.abs(dx) > 70 && Math.abs(dy) < 45) { if (dx < 0) state.fc.next(); else state.fc.prev(); }
-    }, { passive: true });
+    bindSwipe();
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && state.connected && (!state.lastSync || Date.now() - state.lastSync > 20000)) refetch({ force: true });
     });
     setInterval(() => { if (document.visibilityState === 'visible' && state.connected && !state.writing && !state.sheetKind) refetch({ force: true }); }, 300000);
     phoneMQ.addEventListener('change', () => { updateTitle(); if (state.armed) arm(state.armed); });
+  }
+
+  /* Wischen am Handy: der Kalender folgt dem Finger, danach gleitet der nächste Tag (oder die nächste Woche) herein.
+     Bewegt werden nur die Inhalte der Tage, Uhrzeiten und Raster bleiben stehen. */
+  function bindSwipe() {
+    const wrap = $('#calWrap'), cal = $('#cal');
+    const reduce = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+    let sx = 0, sy = 0, st = 0, dx = 0, mode = 'off', busy = false, W = 0, last = [];
+    const set = v => cal.style.setProperty('--sx', Math.round(v) + 'px');
+    const end = () => { cal.classList.remove('swipe', 'swipe-anim'); cal.style.removeProperty('--sx'); busy = false; };
+    const snapBack = () => { busy = true; cal.classList.add('swipe-anim'); set(0); setTimeout(end, 200); };
+    wrap.addEventListener('touchstart', e => {
+      mode = 'off';
+      if (busy || e.touches.length > 1 || state.dragging || !state.fc || !$('#sheet').hidden) return;
+      if (e.target.closest && e.target.closest('.cmd, .fc-event-resizer, .fc-popover')) return;
+      const t = e.touches[0]; sx = t.clientX; sy = t.clientY; st = Date.now(); dx = 0; mode = ''; last = [[st, sx]];
+    }, { passive: true });
+    wrap.addEventListener('touchmove', e => {
+      if (mode === 'off' || mode === 'v') return;
+      if (e.touches.length > 1 || state.dragging) { if (mode === 'h') snapBack(); mode = 'off'; return; }
+      const t = e.touches[0], mx = t.clientX - sx, my = t.clientY - sy;
+      if (!mode) {
+        if (Math.abs(mx) < 10 && Math.abs(my) < 10) return;
+        /* Langes Drücken gehört FullCalendar (Termin ziehen, Zeit markieren), Wischen beginnt sofort */
+        if (Date.now() - st > 300 || Math.abs(mx) < Math.abs(my) * 1.2) { mode = 'v'; return; }
+        mode = 'h'; W = cal.clientWidth || 1;
+        /* FullCalendar würde nach langem Drücken einen Termin ziehen oder eine Zeit markieren.
+           Ein Scroll-Ereignis sagt ihm, dass diese Berührung keine solche Geste ist. */
+        try { window.dispatchEvent(new Event('scroll')); } catch { /* egal */ }
+        const ax = cal.querySelector('.fc-timegrid-cols .fc-timegrid-axis, .fc-col-header .fc-timegrid-axis');
+        cal.style.setProperty('--ax', (ax ? Math.round(ax.getBoundingClientRect().width) : 0) + 'px');
+        cal.classList.add('swipe');
+      }
+      dx = mx; set(dx);
+      const now = Date.now(); last.push([now, t.clientX]); while (last.length > 2 && now - last[0][0] > 120) last.shift();
+    }, { passive: true });
+    wrap.addEventListener('touchend', () => {
+      if (mode !== 'h') { mode = 'off'; return; }
+      mode = 'off';
+      const [t0, x0] = last[0], [t1, x1] = last[last.length - 1];
+      const v = (x1 - x0) / Math.max(1, t1 - t0);
+      const go = (Math.abs(dx) > W * 0.22 && Math.sign(v) !== -Math.sign(dx)) || (Math.abs(dx) > 30 && Math.abs(v) > 0.45 && Math.sign(v) === Math.sign(dx));
+      if (!go) return snapBack();
+      const dir = dx < 0 ? 1 : -1;
+      const nav = () => dir > 0 ? state.fc.next() : state.fc.prev();
+      if (reduce.matches) { end(); nav(); return; }
+      busy = true;
+      cal.classList.add('swipe-anim'); set(-dir * W);
+      setTimeout(() => {
+        cal.classList.remove('swipe-anim'); set(dir * W * 0.6);
+        nav();
+        requestAnimationFrame(() => requestAnimationFrame(() => { cal.classList.add('swipe-anim'); set(0); setTimeout(end, 230); }));
+      }, 150);
+    }, { passive: true });
+    wrap.addEventListener('touchcancel', () => { if (mode === 'h') snapBack(); mode = 'off'; }, { passive: true });
   }
 
   function registerSW() {

@@ -635,3 +635,14 @@ svg{display:block}
 
 .est .osmc{font-size:12px;margin-top:-6px}
 .est .osmc a{color:inherit}
+
+/* Wischen am Handy: die Tage folgen dem Finger, Uhrzeiten und Raster bleiben stehen */
+#cal{touch-action:pan-y pinch-zoom}
+#cal.swipe .fc-col-header-cell .fc-scrollgrid-sync-inner,
+#cal.swipe .fc-daygrid-day-frame,
+#cal.swipe .fc-timegrid-col-frame{transform:translate3d(var(--sx,0px),0,0);will-change:transform}
+#cal.swipe.swipe-anim .fc-col-header-cell .fc-scrollgrid-sync-inner,
+#cal.swipe.swipe-anim .fc-daygrid-day-frame,
+#cal.swipe.swipe-anim .fc-timegrid-col-frame{transition:transform .2s cubic-bezier(.2,.75,.3,1)}
+#cal.swipe .fc-timegrid-cols{clip-path:inset(0 0 0 var(--ax,0px))}
+#cal.swipe .fc-col-header .fc-timegrid-axis,#cal.swipe .fc-daygrid-body .fc-timegrid-axis{position:relative;z-index:4;background:var(--panel)}

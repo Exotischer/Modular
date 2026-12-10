@@ -6,7 +6,7 @@ Ein Wochenkalender aus Bausteinen. Du legst Vorlagen wie „Gym 2 h“ oder „S
 
 **Planen**
 - **Bausteine** mit Name, Dauer, Google-Farbe, Ort, Erinnerung und beliebig vielen Zeiten davor und danach
-- **Tages-, Wochen- und Monatsansicht**, am PC mit Ziehen und Ablegen, am Handy mit Antippen und Wischen. In der Monatsansicht stehen nur die Termine selbst, Fahrten blendet Modular dort aus. Ein Klick auf die Tageszahl öffnet den Tag.
+- **Tages-, Wochen- und Monatsansicht**, am PC mit Ziehen und Ablegen, am Handy mit Antippen und Wischen. Beim Wischen folgt der Kalender dem Finger und der nächste Tag gleitet herein, in der Woche und im Monat genauso. In der Monatsansicht stehen nur die Termine selbst, Fahrten blendet Modular dort aus. Ein Klick auf die Tageszahl öffnet den Tag.
 - **Schnell eintragen:** Klick oder Tipp auf eine freie Zeit (oder einen Tag im Monat). Die Bausteine stecken dort im aufklappbaren Menü „Bausteine“ mit Suche: tippen, Enter, fertig. Darunter trägst du einen eigenen Termin ein.
 - **Am Handy ohne Bausteinleiste:** Der Kalender nutzt den ganzen Bildschirm. Eingetragen wird per Tipp auf eine freie Zeit oder per Eintippen, die Bausteine verwaltest du im Menü.
 - **Termine sperren:** Das Schloss oben sperrt das Verschieben und Längerziehen per Finger oder Maus, damit am Handy nichts aus Versehen verrutscht. Antippen öffnet Termine weiter, Eintragen geht auch. Die Sperre gilt nur für das Gerät, auf dem du sie einschaltest.
